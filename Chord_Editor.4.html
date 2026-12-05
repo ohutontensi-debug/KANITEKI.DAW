@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PARAM MUSIC LAB - Bar Synth Toggle</title>
+<style>
+:root{color-scheme:dark;--bg:#10131d;--panel:#191f2d;--panel2:#20283a;--line:#354158;--text:#edf2ff;--muted:#9ba9c2;--accent:#8c9eff;--accent2:#66e0c2;--warn:#ffbd78;--danger:#ff7b7b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#202947 0,transparent 36%),var(--bg);color:var(--text);font:14px/1.5 system-ui,"Yu Gothic UI",sans-serif}
+header{padding:18px max(18px,calc((100% - 1200px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1{font-size:21px;letter-spacing:.12em;margin:0}header p{color:var(--muted);margin:2px 0 0;font-size:13px}.wrap{max-width:1200px;margin:auto;padding:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit}button{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:8px 12px;border-radius:8px;cursor:pointer;transition:border-color .15s,background .15s}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}button.primary{background:var(--accent);border-color:var(--accent);color:#101525;font-weight:700}button.active{background:#34436a;border-color:var(--accent);color:#fff}button.danger:hover{border-color:var(--danger);color:var(--danger)}
+button.synth-on{background:rgba(102,224,194,.16);border-color:var(--accent2);color:var(--accent2);font-weight:700}
+button.synth-off{background:rgba(255,123,123,.12);border-color:#7d4752;color:#ffb4b4}
+.layout{display:grid;grid-template-columns:1.25fr .95fr;gap:14px}.panel{background:linear-gradient(145deg,var(--panel),#171c29);border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:14px;min-width:0}
+.panel h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.sub{color:var(--muted);font-size:12px;font-weight:400}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.control{min-width:0}.control.full{grid-column:1/-1}.control label{display:flex;justify-content:space-between;color:#c7d1e5;font-size:12px;margin-bottom:5px}.control output{color:var(--accent2);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}select,input[type=number]{width:100%;background:#111827;border:1px solid var(--line);color:var(--text);padding:7px 8px;border-radius:7px}
+
+/* ソング・タイムライン */
+.song-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.song-stats{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--accent2);background:#111827;padding:5px 10px;border-radius:7px;border:1px solid var(--line)}
+.bar-strip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:thin}
+.bar-card{flex:0 0 68px;background:#121827;border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center;cursor:pointer;position:relative;user-select:none}
+.bar-card:hover{border-color:var(--accent)}
+.bar-card.selected{background:#232f4d;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bar-card.playing{border-color:var(--accent2);box-shadow:0 0 8px rgba(102,224,194,.35)}
+.bar-card.synth-muted{opacity:.72;border-style:dashed}
+.bar-card .num{font-weight:700;font-size:12px;color:var(--text)}
+.bar-card .chords-mini{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.bar-card .synth-badge{font-size:9px;margin-top:3px;padding:1px 4px;border-radius:4px;display:inline-block}
+.bar-card .synth-badge.on{background:rgba(102,224,194,.16);color:var(--accent2)}
+.bar-card .synth-badge.off{background:rgba(255,123,123,.16);color:#ff9c9c}
+.bar-card .dots{display:flex;justify-content:center;gap:2px;margin-top:4px}
+.bar-card .dot{width:5px;height:5px;border-radius:50%;background:#2b364d}
+.bar-card .dot.active{background:var(--accent2)}
+.bar-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.bar-actions button{padding:5px 9px;font-size:12px}
+.mode-toggle{display:inline-flex;background:#111827;border:1px solid var(--line);border-radius:8px;padding:2px}
+.mode-toggle button{border:none;background:transparent;padding:5px 10px;font-size:12px;border-radius:6px}
+.mode-toggle button.active{background:var(--accent);color:#101525;font-weight:700}
+
+/* シーケンサー */
+.steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:5px}.step{padding:0;height:38px;border-radius:6px;font-size:11px;background:#121827;color:#8190aa;position:relative}.step.on{background:#7285e8;color:white;border-color:#aab5ff}.step.beat{border-left:2px solid #687895}.step.now{outline:2px solid var(--accent2);outline-offset:-2px}
+.track{display:grid;grid-template-columns:68px 1fr;gap:10px;align-items:center;margin:9px 0}.track strong{font-size:12px}.track small{display:block;color:var(--muted);font-weight:400}
+.chord-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.chord-slot{background:#121827;border:1px solid var(--line);border-radius:9px;padding:9px;min-width:0}.chord-slot label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}.chord-slot select{font-weight:700}.chord-name{font-size:11px;color:var(--accent2);margin-top:5px;min-height:17px}
+canvas{width:100%;height:86px;background:#0d1420;border:1px solid var(--line);border-radius:8px;display:block}
+.status{color:var(--muted);font-size:12px;min-height:18px;margin-top:6px}.note{font-size:12px;color:var(--muted);margin-top:8px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.controls{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.controls{grid-template-columns:1fr}.steps{gap:3px}.step{height:32px;padding:0;font-size:10px}.wrap{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>PARAM MUSIC LAB</h1><p>小節ごとにシンセサイザーのON/OFFを切り替えられるミニDAW</p></div>
+  <div class="toolbar">
+    <div class="mode-toggle" title="再生範囲の切り替え">
+      <button id="modeSong" class="active">曲全体 (ソング)</button>
+      <button id="modeBar">選択小節ループ</button>
+    </div>
+    <button id="play" class="primary">▶ 再生</button>
+    <button id="stop">■ 停止</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ソング構成タイムライン -->
+  <div class="panel">
+    <div class="song-header">
+      <h2 style="margin:0">ソング構成（小節タイムライン） <span class="sub" id="editingBarLabel">編集中: 1小節目</span></h2>
+      <div class="song-stats">
+        <span id="barCountStat">全 1 小節 / 最大 160 小節</span>
+        <span>|</span>
+        <span id="durationStat">合計時間: 0:02</span>
+      </div>
+    </div>
+    <div class="bar-strip" id="barStrip"></div>
+    <div class="bar-actions">
+      <button id="toggleBarSynth" class="synth-on">♪ この小節のシンセ: ON</button>
+      <button id="addBar">＋ 空の小節を追加</button>
+      <button id="dupBar">＋ 現在の小節を複製</button>
+      <button id="dupBar4">＋ 4回連続複製 (展開用)</button>
+      <button id="moveLeft">◀ 前へ移動</button>
+      <button id="moveRight">▶ 後へ移動</button>
+      <button id="delBar" class="danger">削除</button>
+      <span style="flex:1"></span>
+      <button id="randomBar">この小節をランダム化</button>
+      <button id="clearBar">この小節をクリア</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <section>
+      <div class="panel">
+        <h2>シーケンサー <span class="sub" id="seqSubLabel">16ステップ / 1小節目</span></h2>
+        <div class="track"><strong>Kick<small>キック</small></strong><div class="steps" id="kick"></div></div>
+        <div class="track"><strong>Snare<small>スネア</small></strong><div class="steps" id="snare"></div></div>
+        <div class="track"><strong>Hi-hat<small>ハイハット</small></strong><div class="steps" id="hat"></div></div>
+        <div class="track"><strong>Melody<small>メロディ</small></strong><div class="steps" id="melody"></div></div>
+        <p class="note">マス目をクリックして発音位置を切り替えます。シンセサイザーのON/OFFは小節単位で切り替えられます。</p>
+      </div>
+
+      <div class="panel">
+        <h2>コード進行エディター <span class="sub" id="chordSubLabel">1小節目・4コード</span></h2>
+        <div class="chord-grid" id="chordGrid">
+          <div class="chord-slot"><label>コード 1（1拍目）</label><select id="chord0" class="chord-select"></select><div class="chord-name" id="chordName0"></div></div>
+          <div class="chord-slot"><label>コード 2（2拍目）</label><select id="chord1" class="chord-select"></select><div class="chord-name" id="chordName1"></div></div>
+          <div class="chord-slot"><label>コード 3（3拍目）</label><select id="chord2" class="chord-select"></select><div class="chord-name" id="chordName2"></div></div>
+          <div class="chord-slot"><label>コード 4（4拍目）</label><select id="chord3" class="chord-select"></select><div class="chord-name" id="chordName3"></div></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="progPop">定番進行：王道</button>
+          <button id="progSad">定番進行：切ない</button>
+          <button id="progBright">定番進行：明るい</button>
+        </div>
+        <p class="note">各コードは1拍ごとに切り替わり、選択中のキーとスケールに合わせて3和音を鳴らします。小節のシンセがOFFのときはコード・メロディともミュートされます。</p>
+      </div>
+
+      <div class="panel">
+        <h2>曲の基本設定</h2>
+        <div class="controls">
+          <div class="control"><label for="bpm">テンポ <output id="bpmV">110 BPM</output></label><input id="bpm" type="range" min="45" max="220" value="110"></div>
+          <div class="control"><label for="swing">スウィング <output id="swingV">0%</output></label><input id="swing" type="range" min="0" max="60" value="0"></div>
+          <div class="control"><label for="key">キー</label><select id="key"><option value="0">C / ド</option><option value="1">C♯ / ド♯</option><option value="2">D / レ</option><option value="3">D♯ / レ♯</option><option value="4">E / ミ</option><option value="5">F / ファ</option><option value="6">F♯ / ファ♯</option><option value="7">G / ソ</option><option value="8">G♯ / ソ♯</option><option value="9">A / ラ</option><option value="10">A♯ / ラ♯</option><option value="11">B / シ</option></select></div>
+          <div class="control"><label for="scale">スケール</label><select id="scale"><option value="major">メジャー</option><option value="minor">ナチュラルマイナー</option><option value="pent">メジャーペンタトニック</option><option value="minorPent">マイナーペンタトニック</option><option value="whole">全音音階</option></select></div>
+          <div class="control"><label for="rootOct">メロディの高さ</label><select id="rootOct"><option value="3">低め</option><option value="4" selected>標準</option><option value="5">高め</option></select></div>
+          <div class="control"><label for="master">マスター音量 <output id="masterV">70%</output></label><input id="master" type="range" min="0" max="100" value="70"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>波形モニター <span class="sub">出力音声の波形</span></h2>
+        <canvas id="scope" width="900" height="170"></canvas>
+        <div class="status" id="status">再生準備完了。小節を追加して曲を構成できます。</div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="panel">
+        <h2>シンセサイザー</h2>
+        <div class="controls">
+          <div class="control"><label for="wave">波形</label><select id="wave"><option value="triangle">Triangle（三角波）</option><option value="sine">Sine（正弦波）</option><option value="square">Square（矩形波）</option><option value="sawtooth">Sawtooth（のこぎり波）</option></select></div>
+          <div class="control"><label for="octave">オクターブ</label><select id="octave"><option value="-1">-1</option><option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option></select></div>
+          <div class="control"><label for="attack">Attack <output id="attackV">0.02 s</output></label><input id="attack" type="range" min="0.005" max="1" step="0.005" value="0.02"></div>
+          <div class="control"><label for="decay">Decay <output id="decayV">0.18 s</output></label><input id="decay" type="range" min="0.02" max="1.5" step="0.01" value="0.18"></div>
+          <div class="control"><label for="sustain">Sustain <output id="sustainV">45%</output></label><input id="sustain" type="range" min="0" max="100" value="45"></div>
+          <div class="control"><label for="release">Release <output id="releaseV">0.25 s</output></label><input id="release" type="range" min="0.02" max="2" step="0.01" value="0.25"></div>
+          <div class="control full"><label for="cutoff">フィルター cutoff <output id="cutoffV">5000 Hz</output></label><input id="cutoff" type="range" min="100" max="12000" step="50" value="5000"></div>
+          <div class="control"><label for="resonance">レゾナンス <output id="resonanceV">0.7</output></label><input id="resonance" type="range" min="0.1" max="18" step="0.1" value="0.7"></div>
+          <div class="control"><label for="delay">ディレイ量 <output id="delayV">15%</output></label><input id="delay" type="range" min="0" max="70" value="15"></div>
+          <div class="control"><label for="reverb">リバーブ量 <output id="reverbV">12%</output></label><input id="reverb" type="range" min="0" max="70" value="12"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>音色の調整</h2>
+        <div class="controls">
+          <div class="control full"><label for="detune">デチューン <output id="detuneV">0 cent</output></label><input id="detune" type="range" min="-50" max="50" value="0"></div>
+          <div class="control full"><label for="duration">ノート長 <output id="durationV">75%</output></label><input id="duration" type="range" min="10" max="100" value="75"></div>
+        </div>
+        <p class="note">ADSRは音量の時間変化、フィルターは音の明るさ、ディレイ／リバーブは空間的な響きを調整します。</p>
+      </div>
+
+      <div class="panel">
+        <h2>プロジェクト</h2>
+        <div class="row">
+          <button id="save">JSONを書き出す</button>
+          <button id="load">JSONを読み込む</button>
+          <input id="file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="export" class="primary">曲全体をWAV書き出し</button>
+        </div>
+        <p class="note">全小節の構成・シンセON/OFF・パラメーターをJSON保存できます。WAV書き出しは曲全体の全小節をレンダリングします。</p>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const MAX_BARS=160;
+const TRACK_NAMES=['kick','snare','hat','melody'];
+
+function createDefaultBar(){
+  return {
+    synthEnabled:true,
+    tracks:{
+      kick:[true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false],
+      snare:[false,false,false,false,true,false,false,false,false,false,false,false,true,false,false,false],
+      hat:Array.from({length:16},(_,i)=>i%2===0),
+      melody:[true,false,false,true,false,false,true,false,true,false,false,true,false,false,true,false]
+    },
+    chordProgression:[0,4,5,3]
+  };
+}
+function createEmptyBar(){
+  return {
+    synthEnabled:true,
+    tracks:{
+      kick:Array(16).fill(false),
+      snare:Array(16).fill(false),
+      hat:Array(16).fill(false),
+      melody:Array(16).fill(false)
+    },
+    chordProgression:[0,4,5,3]
+  };
+}
+function cloneBar(bar){
+  return {
+    synthEnabled:bar.synthEnabled!==false,
+    tracks:{
+      kick:[...bar.tracks.kick],
+      snare:[...bar.tracks.snare],
+      hat:[...bar.tracks.hat],
+      melody:[...bar.tracks.melody]
+    },
+    chordProgression:[...bar.chordProgression]
+  };
+}
+
+let song=[createDefaultBar()];
+let currentBarIdx=0;
+let playMode='song';
+
+let ctx=null,master=null,analyser=null,filter=null,delayNode=null,delayGain=null,convolver=null,reverbGain=null;
+let playing=false,timer=null,step=0,playBarIdx=0,nextTime=0,lookahead=25,scheduleAhead=.12;
+let visualTimers=[];
+
+const scaleMap={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],pent:[0,2,4,7,9],minorPent:[0,3,5,7,10],whole:[0,2,4,6,8,10]};
+const noteNames=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+
+function currentBar(){return song[currentBarIdx];}
+function val(id){return Number($(id).value);}
+
+function formatTime(sec){
+  const m=Math.floor(sec/60);
+  const s=Math.floor(sec%60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function syncBarSynthButton(){
+  const btn=$('toggleBarSynth');
+  const on=currentBar().synthEnabled!==false;
+  btn.textContent=on?'♪ この小節のシンセ: ON':'♪ この小節のシンセ: OFF';
+  btn.className=on?'synth-on':'synth-off';
+}
+
+function updateSongStats(){
+  const bpm=val('bpm');
+  const totalSec=(song.length*4*60)/bpm;
+  $('barCountStat').textContent=`全 ${song.length} 小節 / 最大 ${MAX_BARS} 小節`;
+  $('durationStat').textContent=`合計時間: ${formatTime(totalSec)}`;
+  $('editingBarLabel').textContent=`編集中: ${currentBarIdx+1}小節目`;
+  $('seqSubLabel').textContent=`16ステップ / ${currentBarIdx+1}小節目`;
+  $('chordSubLabel').textContent=`${currentBarIdx+1}小節目・4コード`;
+
+  $('addBar').disabled=song.length>=MAX_BARS;
+  $('dupBar').disabled=song.length>=MAX_BARS;
+  $('dupBar4').disabled=song.length>=MAX_BARS;
+  $('delBar').disabled=song.length<=1;
+  $('moveLeft').disabled=currentBarIdx<=0;
+  $('moveRight').disabled=currentBarIdx>=song.length-1;
+  syncBarSynthButton();
+}
+
+function renderBarStrip(){
+  const strip=$('barStrip');
+  strip.innerHTML='';
+  song.forEach((bar,idx)=>{
+    const synthOn=bar.synthEnabled!==false;
+    const card=document.createElement('div');
+    card.className='bar-card'
+      +(idx===currentBarIdx?' selected':'')
+      +(playing&&idx===playBarIdx?' playing':'')
+      +(!synthOn?' synth-muted':'');
+    card.dataset.idx=idx;
+
+    const num=document.createElement('div');
+    num.className='num';
+    num.textContent=`#${idx+1}`;
+
+    const ch=document.createElement('div');
+    ch.className='chords-mini';
+    ch.textContent=bar.chordProgression.map(d=>chordLabel(d)).join('-');
+
+    const badge=document.createElement('div');
+    badge.className='synth-badge '+(synthOn?'on':'off');
+    badge.textContent=synthOn?'SYNTH ON':'SYNTH OFF';
+
+    const dots=document.createElement('div');
+    dots.className='dots';
+    TRACK_NAMES.forEach(tr=>{
+      const dot=document.createElement('span');
+      dot.className='dot'+(bar.tracks[tr].some(Boolean)?' active':'');
+      dots.appendChild(dot);
+    });
+
+    card.appendChild(num);
+    card.appendChild(ch);
+    card.appendChild(badge);
+    card.appendChild(dots);
+    card.onclick=()=>selectBar(idx);
+    strip.appendChild(card);
+  });
+  updateSongStats();
+}
+
+function selectBar(idx){
+  currentBarIdx=Math.max(0,Math.min(song.length-1,idx));
+  renderBarStrip();renderTracks();syncChordSelectors();
+}
+
+function chordRootName(degree){
+  return noteNames[(Number($('key').value)+scaleMap[$('scale').value][degree%scaleMap[$('scale').value].length])%12];
+}
+function chordLabel(degree){
+  const scale=scaleMap[$('scale').value];
+  const root=chordRootName(degree);
+  const third=scale[(degree+2)%scale.length]-scale[degree%scale.length];
+  const fifth=scale[(degree+4)%scale.length]-scale[degree%scale.length];
+  const quality=(third===3?'m':'')+(fifth===6?'dim':'');
+  return root+quality;
+}
+
+function initChordEditor(){
+  const labels=['I','II','III','IV','V','VI','VII'];
+  for(let i=0;i<4;i++){
+    const sel=$('chord'+i);
+    sel.innerHTML='';
+    labels.forEach((label,d)=>{
+      const o=document.createElement('option');
+      o.value=d;o.textContent=label;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change',()=>{
+      currentBar().chordProgression[i]=Number(sel.value);
+      updateChordLabels();renderBarStrip();
+    });
+  }
+  syncChordSelectors();
+}
+function syncChordSelectors(){
+  const prog=currentBar().chordProgression;
+  for(let i=0;i<4;i++)$('chord'+i).value=prog[i];
+  updateChordLabels();
+}
+function updateChordLabels(){
+  const prog=currentBar().chordProgression;
+  for(let i=0;i<4;i++)$('chordName'+i).textContent=chordLabel(prog[i]);
+}
+
+function chordNotes(degree){
+  const scale=scaleMap[$('scale').value],root=Number($('key').value),oct=Number($('rootOct').value)-1;
+  const base=12*(oct+1)+root;
+  return [0,2,4].map(offset=>{
+    const pos=degree+offset,octave=Math.floor(pos/scale.length),semi=scale[pos%scale.length];
+    return base+semi+octave*12;
+  });
+}
+
+function renderTracks(){
+  const tracks=currentBar().tracks;
+  TRACK_NAMES.forEach(name=>{
+    const el=$(name);
+    el.innerHTML='';
+    tracks[name].forEach((on,i)=>{
+      const b=document.createElement('button');
+      b.className='step'+(on?' on':'')+(i%4===0?' beat':'');
+      b.textContent=i+1;
+      b.title=`${i+1}ステップ目`;
+      b.onclick=()=>{
+        tracks[name][i]=!tracks[name][i];
+        b.classList.toggle('on',tracks[name][i]);
+        renderBarStrip();
+      };
+      el.appendChild(b);
+    });
+  });
+}
+
+function createReverbBuffer(audioCtx){
+  const len=audioCtx.sampleRate*1.8,buf=audioCtx.createBuffer(2,len,audioCtx.sampleRate);
+  for(let c=0;c<2;c++){
+    let d=buf.getChannelData(c);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5);
+  }
+  return buf;
+}
+
+function setupAudio(){
+  if(ctx)return;
+  ctx=new(window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain();
+  filter=ctx.createBiquadFilter();filter.type='lowpass';
+  analyser=ctx.createAnalyser();analyser.fftSize=2048;
+
+  delayNode=ctx.createDelay(1);delayNode.delayTime.value=.28;
+  delayGain=ctx.createGain();delayGain.gain.value=.15;
+
+  convolver=ctx.createConvolver();convolver.buffer=createReverbBuffer(ctx);
+  reverbGain=ctx.createGain();reverbGain.gain.value=.12;
+
+  filter.connect(master);
+  filter.connect(delayNode);delayNode.connect(delayGain);delayGain.connect(filter);
+  filter.connect(convolver);convolver.connect(reverbGain);reverbGain.connect(master);
+  master.connect(analyser);analyser.connect(ctx.destination);
+  updateAudio();
+}
+
+function updateAudio(){
+  if(!ctx)return;
+  master.gain.setTargetAtTime(val('master')/100,ctx.currentTime,.02);
+  filter.frequency.setTargetAtTime(val('cutoff'),ctx.currentTime,.02);
+  filter.Q.setTargetAtTime(val('resonance'),ctx.currentTime,.02);
+  delayGain.gain.setTargetAtTime(val('delay')/100,ctx.currentTime,.02);
+  reverbGain.gain.setTargetAtTime(val('reverb')/100,ctx.currentTime,.02);
+}
+
+function midiFreq(n){return 440*Math.pow(2,(n-69)/12);}
+function noteAt(index,barIndex){
+  const scale=scaleMap[$('scale').value],root=Number($('key').value),oct=Number($('rootOct').value)+Number($('octave').value);
+  let degree=(index*2+Math.floor(index/3)+(barIndex%4))%scale.length;
+  return 12*(oct+1)+root+scale[degree]+(index%5===4?12:0);
+}
+
+function envelope(g,t,dur){
+  const a=val('attack'),d=val('decay'),s=val('sustain')/100,r=val('release'),peak=.23;
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(peak,t+a);
+  g.gain.linearRampToValueAtTime(peak*s,t+a+d);
+  g.gain.setValueAtTime(peak*s,t+Math.max(a+d,dur));
+  g.gain.linearRampToValueAtTime(.0001,t+Math.max(a+d,dur)+r);
+}
+
+function synthOn(audioCtx,dest,freq,t,dur,amp=1,waveType=$('wave').value,detuneVal=val('detune')){
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type=waveType;o.frequency.setValueAtTime(freq,t);o.detune.setValueAtTime(detuneVal,t);
+  g.gain.value=amp;
+  o.connect(g);g.connect(dest);
+  envelope(g,t,dur);
+  o.start(t);o.stop(t+Math.max(val('attack')+val('decay'),dur)+val('release')+.03);
+}
+
+function kickOn(audioCtx,dest,t){
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine';
+  o.frequency.setValueAtTime(145,t);o.frequency.exponentialRampToValueAtTime(42,t+.16);
+  g.gain.setValueAtTime(.8,t);g.gain.exponentialRampToValueAtTime(.001,t+.24);
+  o.connect(g);g.connect(dest);o.start(t);o.stop(t+.25);
+}
+
+function noiseOn(audioCtx,dest,t,dur,level,fc,prebuiltBuf=null){
+  let buf=prebuiltBuf;
+  if(!buf){
+    const n=Math.floor(audioCtx.sampleRate*dur);
+    buf=audioCtx.createBuffer(1,n,audioCtx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<n;i++)data[i]=Math.random()*2-1;
+  }
+  const s=audioCtx.createBufferSource(),f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();
+  s.buffer=buf;f.type='highpass';f.frequency.value=fc;
+  g.gain.setValueAtTime(level,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  s.connect(f);f.connect(g);g.connect(dest);s.start(t);
+}
+
+function scheduleBarNotes(audioCtx,dest,bar,barIdx,stepIdx,t,beat,dur,snareBuf=null,hatBuf=null){
+  const synthActive=bar.synthEnabled!==false;
+  if(synthActive){
+    if(stepIdx%4===0){
+      const degree=bar.chordProgression[stepIdx/4];
+      chordNotes(degree).forEach(n=>synthOn(audioCtx,dest,midiFreq(n),t,beat*3.7,.32));
+    }
+    if(bar.tracks.melody[stepIdx]){
+      synthOn(audioCtx,dest,midiFreq(noteAt(stepIdx,barIdx)),t,dur,.7);
+    }
+  }
+  if(bar.tracks.kick[stepIdx])kickOn(audioCtx,dest,t);
+  if(bar.tracks.snare[stepIdx])noiseOn(audioCtx,dest,t,.19,.27,1200,snareBuf);
+  if(bar.tracks.hat[stepIdx])noiseOn(audioCtx,dest,t,.045,.12,6500,hatBuf);
+}
+
+function highlightStepUI(barIdx,stepIdx){
+  document.querySelectorAll('.bar-card.playing').forEach(el=>el.classList.remove('playing'));
+  const activeCard=document.querySelector(`.bar-card[data-idx="${barIdx}"]`);
+  if(activeCard){
+    activeCard.classList.add('playing');
+    if(stepIdx===0&&playMode==='song'){
+      activeCard.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
+    }
+  }
+  document.querySelectorAll('.step.now').forEach(el=>el.classList.remove('now'));
+  if(barIdx===currentBarIdx){
+    TRACK_NAMES.forEach(tr=>{
+      const btn=$(tr).children[stepIdx];
+      if(btn)btn.classList.add('now');
+    });
+  }
+  const bar=song[barIdx];
+  const sLabel=bar&&bar.synthEnabled!==false?'Synth: ON':'Synth: OFF';
+  const elapsedSec=((barIdx*16+stepIdx)*(60/val('bpm')/4));
+  $('status').textContent=`再生中: ${barIdx+1} / ${song.length} 小節目 (${sLabel} / ${formatTime(elapsedSec)})`;
+}
+
+function schedule(barIdx,stepIdx,t){
+  const bar=song[barIdx];
+  if(!bar)return;
+  const beat=60/val('bpm')/4,dur=beat*val('duration')/100;
+  scheduleBarNotes(ctx,filter,bar,barIdx,stepIdx,t,beat,dur);
+
+  const delayMs=Math.max(0,(t-ctx.currentTime)*1000);
+  const tid=setTimeout(()=>{if(playing)highlightStepUI(barIdx,stepIdx);},delayMs);
+  visualTimers.push(tid);
+}
+
+function scheduler(){
+  while(nextTime<ctx.currentTime+scheduleAhead){
+    const beat=60/val('bpm')/4,sw=val('swing')/100;
+    const t=nextTime+(step%2?beat*sw*.5:0);
+    const activeBar=playMode==='bar'?currentBarIdx:playBarIdx;
+
+    schedule(activeBar,step,t);
+
+    step++;
+    if(step>=16){
+      step=0;
+      if(playMode==='song'){
+        playBarIdx=(playBarIdx+1)%song.length;
+      }
+    }
+    nextTime+=beat;
+  }
+}
+
+async function play(){
+  setupAudio();
+  await ctx.resume();
+  if(playing)return;
+  playing=true;
+  step=0;
+  playBarIdx=currentBarIdx;
+  nextTime=ctx.currentTime+.05;
+  timer=setInterval(scheduler,lookahead);
+  $('play').textContent='Ⅱ 再生中';
+}
+
+function stop(){
+  playing=false;
+  if(timer)clearInterval(timer);
+  timer=null;
+  visualTimers.forEach(clearTimeout);
+  visualTimers=[];
+  document.querySelectorAll('.step.now').forEach(el=>el.classList.remove('now'));
+  document.querySelectorAll('.bar-card.playing').forEach(el=>el.classList.remove('playing'));
+  $('play').textContent='▶ 再生';
+  $('status').textContent='停止しました';
+}
+
+$('play').onclick=play;
+$('stop').onclick=stop;
+
+$('modeSong').onclick=()=>{playMode='song';$('modeSong').classList.add('active');$('modeBar').classList.remove('active');};
+$('modeBar').onclick=()=>{playMode='bar';$('modeBar').classList.add('active');$('modeSong').classList.remove('active');};
+
+// 小節ごとのシンセON/OFF切り替え
+$('toggleBarSynth').onclick=()=>{
+  const bar=currentBar();
+  bar.synthEnabled=!(bar.synthEnabled!==false);
+  renderBarStrip();
+};
+
+$('addBar').onclick=()=>{if(song.length>=MAX_BARS)return;song.splice(currentBarIdx+1,0,createEmptyBar());selectBar(currentBarIdx+1);};
+$('dupBar').onclick=()=>{if(song.length>=MAX_BARS)return;song.splice(currentBarIdx+1,0,cloneBar(currentBar()));selectBar(currentBarIdx+1);};
+$('dupBar4').onclick=()=>{
+  const count=Math.min(4,MAX_BARS-song.length);
+  if(count<=0)return;
+  const base=currentBar();
+  for(let i=0;i<count;i++)song.splice(currentBarIdx+1+i,0,cloneBar(base));
+  selectBar(currentBarIdx+count);
+};
+$('moveLeft').onclick=()=>{
+  if(currentBarIdx<=0)return;
+  const tmp=song[currentBarIdx-1];song[currentBarIdx-1]=song[currentBarIdx];song[currentBarIdx]=tmp;
+  selectBar(currentBarIdx-1);
+};
+$('moveRight').onclick=()=>{
+  if(currentBarIdx>=song.length-1)return;
+  const tmp=song[currentBarIdx+1];song[currentBarIdx+1]=song[currentBarIdx];song[currentBarIdx]=tmp;
+  selectBar(currentBarIdx+1);
+};
+$('delBar').onclick=()=>{
+  if(song.length<=1)return;
+  song.splice(currentBarIdx,1);
+  if(playBarIdx>=song.length)playBarIdx=song.length-1;
+  selectBar(Math.min(currentBarIdx,song.length-1));
+};
+
+$('randomBar').onclick=()=>{
+  const tracks=currentBar().tracks;
+  TRACK_NAMES.forEach(k=>{tracks[k]=tracks[k].map(()=>Math.random()<(k==='hat'?.7:k==='melody'?.38:.22));});
+  renderTracks();renderBarStrip();
+};
+$('clearBar').onclick=()=>{
+  const tracks=currentBar().tracks;
+  TRACK_NAMES.forEach(k=>tracks[k].fill(false));
+  renderTracks();renderBarStrip();
+};
+
+function bindRange(id,format){
+  const el=$(id),out=$(id+'V');
+  const update=()=>{
+    out.textContent=format(val(id));
+    updateAudio();
+    if(id==='bpm')updateSongStats();
+  };
+  el.addEventListener('input',update);
+  update();
+}
+[['bpm',v=>v+' BPM'],['swing',v=>v+'%'],['master',v=>v+'%'],['attack',v=>v.toFixed(3)+' s'],['decay',v=>v.toFixed(2)+' s'],['sustain',v=>v+'%'],['release',v=>v.toFixed(2)+' s'],['cutoff',v=>v+' Hz'],['resonance',v=>v.toFixed(1)],['delay',v=>v+'%'],['reverb',v=>v+'%'],['detune',v=>v+' cent'],['duration',v=>v+'%']].forEach(x=>bindRange(...x));
+
+['key','scale','rootOct','wave','octave'].forEach(id=>$(id).addEventListener('change',()=>{
+  updateAudio();updateChordLabels();renderBarStrip();
+}));
+
+$('progPop').onclick=()=>setProgression([0,4,5,3]);
+$('progSad').onclick=()=>setProgression([5,3,0,4]);
+$('progBright').onclick=()=>setProgression([0,3,4,0]);
+function setProgression(values){
+  values.forEach((v,i)=>{currentBar().chordProgression[i]=v;$('chord'+i).value=v;});
+  updateChordLabels();renderBarStrip();
+}
+
+function project(){
+  const settings={};
+  document.querySelectorAll('input[type=range],select:not(.chord-select)').forEach(e=>settings[e.id]=e.value);
+  return {version:4,settings,song};
+}
+
+$('save').onclick=()=>{
+  const blob=new Blob([JSON.stringify(project(),null,2)],{type:'application/json'});
+  download(blob,'param-music-song.json');
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const p=JSON.parse(await f.text());
+    Object.entries(p.settings||{}).forEach(([k,v])=>{
+      if($(k)&&!$(k).classList.contains('chord-select')){
+        $(k).value=v;$(k).dispatchEvent(new Event('input'));$(k).dispatchEvent(new Event('change'));
+      }
+    });
+    if(Array.isArray(p.song)&&p.song.length>0){
+      song=p.song.slice(0,MAX_BARS).map(b=>({
+        synthEnabled:b.synthEnabled!==false,
+        tracks:{
+          kick:Array.isArray(b.tracks?.kick)&&b.tracks.kick.length===16?b.tracks.kick.map(Boolean):Array(16).fill(false),
+          snare:Array.isArray(b.tracks?.snare)&&b.tracks.snare.length===16?b.tracks.snare.map(Boolean):Array(16).fill(false),
+          hat:Array.isArray(b.tracks?.hat)&&b.tracks.hat.length===16?b.tracks.hat.map(Boolean):Array(16).fill(false),
+          melody:Array.isArray(b.tracks?.melody)&&b.tracks.melody.length===16?b.tracks.melody.map(Boolean):Array(16).fill(false),
+        },
+        chordProgression:Array.isArray(b.chordProgression)&&b.chordProgression.length===4?b.chordProgression.map(v=>Math.max(0,Math.min(6,Number(v)||0))):[0,4,5,3]
+      }));
+    }else if(p.tracks){
+      const single=createEmptyBar();
+      TRACK_NAMES.forEach(k=>{if(Array.isArray(p.tracks[k])&&p.tracks[k].length===16)single.tracks[k]=p.tracks[k].map(Boolean);});
+      if(Array.isArray(p.chordProgression)&&p.chordProgression.length===4)single.chordProgression=p.chordProgression.map(v=>Math.max(0,Math.min(6,Number(v)||0)));
+      song=[single];
+    }
+    selectBar(0);
+    $('status').textContent=`JSONを読み込みました（全 ${song.length} 小節）`;
+  }catch{
+    $('status').textContent='JSONを読み込めませんでした';
+  }
+  e.target.value='';
+};
+
+function download(blob,name){
+  const a=document.createElement('a'),u=URL.createObjectURL(blob);
+  a.href=u;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+
+$('export').onclick=async()=>{
+  $('export').disabled=true;
+  $('status').textContent=`全 ${song.length} 小節のWAVを生成しています…`;
+  await new Promise(r=>setTimeout(r,30));
+
+  try{
+    const sampleRate=44100;
+    const durBeat=60/val('bpm')/4;
+    const sw=val('swing')/100;
+    const totalSteps=song.length*16;
+    const tailSec=val('release')+1.5;
+    const totalSamples=Math.ceil(sampleRate*(totalSteps*durBeat+tailSec));
+
+    const offline=new OfflineAudioContext(2,totalSamples,sampleRate);
+    const masterO=offline.createGain();masterO.gain.value=val('master')/100;
+    const filt=offline.createBiquadFilter();filt.type='lowpass';filt.frequency.value=val('cutoff');filt.Q.value=val('resonance');
+
+    const dNode=offline.createDelay(1);dNode.delayTime.value=.28;
+    const dGain=offline.createGain();dGain.gain.value=val('delay')/100;
+    const conv=offline.createConvolver();conv.buffer=createReverbBuffer(offline);
+    const rGain=offline.createGain();rGain.gain.value=val('reverb')/100;
+
+    filt.connect(masterO);
+    filt.connect(dNode);dNode.connect(dGain);dGain.connect(filt);
+    filt.connect(conv);conv.connect(rGain);rGain.connect(masterO);
+    masterO.connect(offline.destination);
+
+    const makeNoiseBuf=(nd)=>{
+      const n=Math.floor(sampleRate*nd),b=offline.createBuffer(1,n,sampleRate),data=b.getChannelData(0);
+      for(let j=0;j<n;j++)data[j]=Math.random()*2-1;
+      return b;
+    };
+    const snareBuf=makeNoiseBuf(.19),hatBuf=makeNoiseBuf(.045);
+    const noteDur=durBeat*val('duration')/100;
+
+    for(let bIdx=0;bIdx<song.length;bIdx++){
+      const bar=song[bIdx];
+      for(let i=0;i<16;i++){
+        const globalStep=bIdx*16+i;
+        const t=globalStep*durBeat+(i%2?durBeat*sw*.5:0);
+        scheduleBarNotes(offline,filt,bar,bIdx,i,t,durBeat,noteDur,snareBuf,hatBuf);
+      }
+    }
+
+    const rendered=await offline.startRendering();
+    const wav=audioToWav(rendered);
+    download(new Blob([wav],{type:'audio/wav'}),'param-music-song.wav');
+    $('status').textContent=`WAVを書き出しました（全 ${song.length} 小節）`;
+  }catch(err){
+    console.error(err);
+    $('status').textContent='WAVの書き出し中にエラーが発生しました';
+  }finally{
+    $('export').disabled=false;
+  }
+};
+
+function audioToWav(buffer){
+  const channels=buffer.numberOfChannels,len=buffer.length,bytes=44+len*channels*2,ab=new ArrayBuffer(bytes),v=new DataView(ab);
+  const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  str(0,'RIFF');v.setUint32(4,bytes-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,buffer.sampleRate,true);v.setUint32(28,buffer.sampleRate*channels*2,true);v.setUint16(32,channels*2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,bytes-44,true);
+  let p=44;
+  for(let i=0;i<len;i++){
+    for(let c=0;c<channels;c++){
+      let s=Math.max(-1,Math.min(1,buffer.getChannelData(c)[i]));
+      v.setInt16(p,s<0?s*32768:s*32767,true);
+      p+=2;
+    }
+  }
+  return ab;
+}
+
+function draw(){
+  requestAnimationFrame(draw);
+  const c=$('scope'),g=c.getContext('2d'),w=c.width,h=c.height;
+  g.clearRect(0,0,w,h);
+  g.strokeStyle='#26334a';g.lineWidth=1;
+  g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  if(analyser){
+    const a=new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(a);
+    g.strokeStyle='#7fe2c9';g.lineWidth=2;
+    g.beginPath();
+    for(let i=0;i<a.length;i++){
+      let x=i/(a.length-1)*w,y=a[i]/255*h;
+      if(i===0)g.moveTo(x,y);else g.lineTo(x,y);
+    }
+    g.stroke();
+  }
+}
+
+renderBarStrip();
+renderTracks();
+initChordEditor();
+draw();
+})();
+</script>
+</body>
+</html>
